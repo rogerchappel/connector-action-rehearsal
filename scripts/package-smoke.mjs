@@ -7,10 +7,16 @@ import { join } from "node:path";
 const sandbox = mkdtempSync(join(tmpdir(), "connector-action-rehearsal-package-"));
 
 try {
-  const output = execFileSync("npm", ["pack", "--json", "--pack-destination", sandbox], {
-    encoding: "utf8"
+  // npm lifecycle scripts may write arbitrary text to stdout. Keep pack's
+  // machine-readable JSON separate from that output instead of parsing a
+  // combined stream.
+  const result = spawnSync("npm", ["pack", "--json", "--pack-destination", sandbox], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"]
   });
-  const [pack] = JSON.parse(output);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.error, undefined, `npm pack could not be executed: ${result.error?.message}`);
+  const [pack] = JSON.parse(result.stdout);
   const files = new Set(pack.files.map((file) => file.path));
 
   const required = [
