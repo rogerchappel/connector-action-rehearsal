@@ -117,7 +117,7 @@ Write-after-approval fixtures should name `approval.approver`. Missing approver 
 
 ## Limitations
 
-This CLI does not execute connector actions, validate credentials, or guarantee rollback. It produces a clear artifact for review and approval.
+This CLI does not execute connector actions, validate credentials, or guarantee rollback. A generated plan is a local rehearsal artifact: it does not check whether the named target exists or is reachable, and it does not independently establish that an approver is authorized or that an approval is valid. It produces evidence for a separate review and approval workflow; it is not proof of target readiness or permission.
 
 ## Safety Notes
 
