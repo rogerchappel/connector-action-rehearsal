@@ -21,6 +21,12 @@ const minimalFixture = {
   payload: { query: "ExampleCo" }
 };
 
+test("rejects unsupported runtime action values before planning", () => {
+  const invalidFixture = { ...minimalFixture, action: "unknown" };
+
+  assert.throws(() => parseFixture(invalidFixture), /Unsupported action: unknown/);
+});
+
 test("accepts omitted optional fixture metadata", () => {
   const fixture = parseFixture(minimalFixture);
   assert.deepEqual(fixture.evidence, []);
