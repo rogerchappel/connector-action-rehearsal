@@ -395,3 +395,21 @@ test("CLI preserves every documented validation gate", () => {
     assert.equal(result.stderr, "", gate);
   }
 });
+
+test("CLI rejects malformed options without emitting a plan", () => {
+  const invalidArguments = [
+    ["--unknown"],
+    ["--format"],
+    ["--fail-on"],
+    ["--format", "xml"],
+    ["--fail-on", "never"]
+  ];
+
+  for (const args of invalidArguments) {
+    const result = runCli("plan", "fixtures/meeting-followup.json", ...args);
+    assert.equal(result.status, 2, args.join(" "));
+    assert.match(result.stderr, /Error:|Usage:/, args.join(" "));
+    assert.match(result.stderr, /Usage: connector-action-rehearsal plan/, args.join(" "));
+    assert.equal(result.stdout, "", args.join(" "));
+  }
+});
