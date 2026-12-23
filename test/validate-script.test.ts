@@ -16,26 +16,41 @@ const expected = [
   "npm:run package:smoke"
 ];
 
-async function setup(failOnTest = false) {
+async function setup(failure?: { command: string; status: number }) {
   const dir = await mkdtemp(join(tmpdir(), "validate-script-"));
   const log = join(dir, "calls");
   await mkdir(join(dir, "bin"));
-  const shim = (name: string) => `#!/bin/sh\nprintf '%s:%s\\n' '${name}' "$*" >> ${JSON.stringify(log)}\n${failOnTest && name === "npm" ? "[ \"$*\" != 'test' ] || exit 17\n" : ""}`;
+  const shim = (name: string) => {
+    const fail = failure && name === "npm"
+      ? `[ "$*" != '${failure.command}' ] || exit ${failure.status}\n`
+      : "";
+    return `#!/bin/sh\nprintf '%s:%s\\n' '${name}' "$*" >> ${JSON.stringify(log)}\n${fail}`;
+  };
   await writeFile(join(dir, "bin", "npm"), shim("npm"), { mode: 0o755 });
   await writeFile(join(dir, "bin", "node"), shim("node"), { mode: 0o755 });
   return { dir, log };
 }
 
-test("validate.sh runs the real ordered commands with exact arguments", async () => {
-  const { dir, log } = await setup();
+async function run(failure?: { command: string; status: number }) {
+  const { dir, log } = await setup(failure);
   const result = spawnSync("bash", [script], { cwd: dir, encoding: "utf8", env: { ...process.env, PATH: `${join(dir, "bin")}:${process.env.PATH}` } });
+  return { result, calls: (await readFile(log, "utf8")).trim().split("\n") };
+}
+
+test("validate.sh runs the real ordered commands with exact arguments", async () => {
+  const { result, calls } = await run();
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual((await readFile(log, "utf8")).trim().split("\n"), expected);
+  assert.deepEqual(calls, expected);
 });
 
 test("validate.sh stops at the first failing validation command", async () => {
-  const { dir, log } = await setup(true);
-  const result = spawnSync("bash", [script], { cwd: dir, encoding: "utf8", env: { ...process.env, PATH: `${join(dir, "bin")}:${process.env.PATH}` } });
+  const { result, calls } = await run({ command: "test", status: 17 });
   assert.equal(result.status, 17);
-  assert.deepEqual((await readFile(log, "utf8")).trim().split("\n"), ["npm:run check", "npm:test"]);
+  assert.deepEqual(calls, ["npm:run check", "npm:test"]);
+});
+
+test("validate.sh preserves a later failure status and skips remaining commands", async () => {
+  const { result, calls } = await run({ command: "run smoke", status: 23 });
+  assert.equal(result.status, 23);
+  assert.deepEqual(calls, ["npm:run check", "npm:test", "npm:run smoke"]);
 });
