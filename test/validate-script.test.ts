@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtemp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -53,4 +53,20 @@ test("validate.sh preserves a later failure status and skips remaining commands"
   const { result, calls } = await run({ command: "run smoke", status: 23 });
   assert.equal(result.status, 23);
   assert.deepEqual(calls, ["npm:run check", "npm:test", "npm:run smoke"]);
+});
+
+test("smoke removes its temporary plan after success and assertion failure", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "smoke-cleanup-"));
+  const plan = join(dir, ".smoke-plan.json");
+  const pkg = JSON.parse(await readFile(join(repoRoot, "package.json"), "utf8"));
+  assert.ok(pkg.scripts.smoke.includes("; status=$?; rm -f .smoke-plan.json; exit $status"));
+
+  const run = (assertionStatus: number) => spawnSync("bash", ["-c", `node -e 'process.stdout.write("{}")' > .smoke-plan.json && node -e 'process.exit(${assertionStatus})'; status=$?; rm -f .smoke-plan.json; exit $status`], { cwd: dir, encoding: "utf8" });
+  const success = run(0);
+  assert.equal(success.status, 0, success.stderr);
+  assert.deepEqual(await readdir(dir), []);
+
+  const failure = run(19);
+  assert.equal(failure.status, 19);
+  assert.deepEqual(await readdir(dir), []);
 });
