@@ -44,13 +44,9 @@ try {
   });
 
   const bin = join(installPrefix, "node_modules", ".bin", "connector-action-rehearsal");
-  const fixture = join(
-    installPrefix,
-    "node_modules",
-    "connector-action-rehearsal",
-    "fixtures",
-    "meeting-followup.json"
-  );
+  const packageRoot = join(installPrefix, "node_modules", "connector-action-rehearsal");
+  const fixture = join(packageRoot, "fixtures", "meeting-followup.json");
+  const crmFixture = join(packageRoot, "fixtures", "crm-note.json");
   assert.doesNotThrow(() => readFileSync(bin), "Installed package did not expose its CLI bin");
 
   const plan = spawnSync(bin, ["plan", fixture, "--format", "markdown", "--fail-on", "forbidden"], {
@@ -62,6 +58,15 @@ try {
   assert.equal(plan.stderr, "");
   assert.equal(plan.error, undefined, `Installed CLI could not be executed: ${plan.error?.message}`);
 
+  const crmPlan = spawnSync(bin, ["plan", crmFixture, "--format", "json", "--fail-on", "forbidden"], {
+    encoding: "utf8"
+  });
+  assert.equal(crmPlan.status, 0, crmPlan.stderr);
+  assert.equal(crmPlan.stderr, "");
+  assert.equal(crmPlan.error, undefined, `Installed CLI could not be executed: ${crmPlan.error?.message}`);
+  const crmDecision = JSON.parse(crmPlan.stdout).decision;
+  assert.equal(crmDecision, "approval-required", `Expected decision approval-required, received ${crmDecision}`);
+
   const help = spawnSync(bin, [], { encoding: "utf8" });
   assert.equal(help.status, 2);
   assert.equal(help.stdout, "");
@@ -69,7 +74,7 @@ try {
   assert.equal(help.error, undefined, `Installed CLI help could not be executed: ${help.error?.message}`);
 
   console.log(
-    `package smoke ok: installed ${pack.filename}, ran its CLI plan, and verified help exit ${help.status}`
+    `package smoke ok: installed ${pack.filename}, verified meeting and crm plans, and help exit ${help.status}`
   );
 } finally {
   rmSync(sandbox, { recursive: true, force: true });
