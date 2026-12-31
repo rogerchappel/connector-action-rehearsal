@@ -16,8 +16,8 @@ const expected = [
   "npm:run package:smoke"
 ];
 
-async function setup(failure?: { command: string; status: number }) {
-  const dir = await mkdtemp(join(tmpdir(), "validate-script-"));
+async function setup(failure?: { command: string; status: number }, parent = tmpdir()) {
+  const dir = await mkdtemp(join(parent, "validate-script-"));
   const log = join(dir, "calls");
   await mkdir(join(dir, "bin"));
   const shim = (name: string) => {
@@ -31,14 +31,21 @@ async function setup(failure?: { command: string; status: number }) {
   return { dir, log };
 }
 
-async function run(failure?: { command: string; status: number }) {
-  const { dir, log } = await setup(failure);
+async function run(failure?: { command: string; status: number }, parent = tmpdir()) {
+  const { dir, log } = await setup(failure, parent);
   const result = spawnSync("bash", [script], { cwd: dir, encoding: "utf8", env: { ...process.env, PATH: `${join(dir, "bin")}:${process.env.PATH}` } });
   return { result, calls: (await readFile(log, "utf8")).trim().split("\n") };
 }
 
 test("validate.sh runs the real ordered commands with exact arguments", async () => {
   const { result, calls } = await run();
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(calls, expected);
+});
+
+test("validate.sh logs ordered commands when the temp path contains shell-special characters", async () => {
+  const parent = await mkdtemp(join(tmpdir(), "validate '"));
+  const { result, calls } = await run(undefined, parent);
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(calls, expected);
 });
