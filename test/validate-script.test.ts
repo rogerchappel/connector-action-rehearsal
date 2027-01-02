@@ -62,6 +62,21 @@ test("validate.sh preserves a later failure status and skips remaining commands"
   assert.deepEqual(calls, ["npm:run check", "npm:test", "npm:run smoke"]);
 });
 
+test("validate.sh reports a missing npm executable deterministically", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "validate-no-npm-"));
+  const bin = join(dir, "bin");
+  await mkdir(bin);
+  const node = join(bin, "node");
+  await writeFile(node, "#!/bin/sh\\nexit 0\\n", { mode: 0o755 });
+  const result = spawnSync("/bin/bash", [script], {
+    cwd: dir,
+    encoding: "utf8",
+    env: { ...process.env, PATH: bin }
+  });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /npm: command not found|npm: No such file or directory/);
+});
+
 test("smoke removes its temporary plan after success and assertion failure", async () => {
   const dir = await mkdtemp(join(tmpdir(), "smoke-cleanup-"));
   const plan = join(dir, ".smoke-plan.json");
